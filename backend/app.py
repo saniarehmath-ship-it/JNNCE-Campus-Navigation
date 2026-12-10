@@ -105,12 +105,9 @@ def get_route(start, end):
         if result is None:
             return jsonify({"error": "No route found"}), 404
 
-        if "error" in result:
-            return jsonify(result), 400
+        return jsonify(result), 200
 
-        return jsonify(result)
-
-    except (ValueError, KeyError) as error:
+    except ValueError as error:
         return jsonify({"error": str(error)}), 400
 
 
