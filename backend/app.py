@@ -1,22 +1,16 @@
 from flask import Flask, jsonify, request
 from flask_cors import CORS
+
 from navigation import shortest_path
-from database import get_all_facilities,get_connection
+from database import (
+    get_all_facilities,
+    get_connection,
+    search_facilities
+)
 
 app = Flask(__name__)
 CORS(app)
 
-facilities = [
-    {"id": 1, "name": "Main Gate", "category": "Entrance"},
-    {"id": 2, "name": "Library", "category": "Academic"},
-    {"id": 3, "name": "Canteen", "category": "Food"},
-    {"id": 4, "name": "Main Block", "category": "Academic"},
-    {"id": 5, "name": "Auditorium", "category": "Events"}
-]
-
-VALID_LOCATIONS = [
-    "Main Gate", "Library", "Canteen", "Main Block"
-]
 
 @app.route("/")
 def home():
@@ -25,26 +19,33 @@ def home():
         "status": "Running"
     })
 
+
 @app.route("/api/facilities")
 def get_facilities():
     return jsonify(get_all_facilities())
-@app.route("/api/search")
-def search_facilities():
-    query = request.args.get("q", "").strip()
 
+
+@app.route("/api/facilities/<int:facility_id>")
+def get_facility(facility_id):
     connection = get_connection()
 
-    results = connection.execute(
-        """
-        SELECT * FROM facilities
-        WHERE name LIKE ? OR category LIKE ?
-        """,
-        (f"%{query}%", f"%{query}%")
-    ).fetchall()
+    facility = connection.execute(
+        "SELECT * FROM facilities WHERE id = ?",
+        (facility_id,)
+    ).fetchone()
 
     connection.close()
 
-    results = [dict(facility) for facility in results]
+    if facility is None:
+        return jsonify({"error": "Facility not found"}), 404
+
+    return jsonify(dict(facility))
+
+
+@app.route("/api/search")
+def search_facilities_api():
+    query = request.args.get("q", "").strip()
+    results = search_facilities(query)
 
     return jsonify({
         "results": results,
@@ -65,27 +66,14 @@ def get_categories():
     return jsonify({
         "categories": [row["category"] for row in categories]
     })
-@app.route("/api/facilities/<int:facility_id>")
-def get_facility(facility_id):
-    connection = get_connection()
 
-    facility = connection.execute(
-        "SELECT * FROM facilities WHERE id = ?",
-        (facility_id,)
-    ).fetchone()
 
-    connection.close()
-
-    if facility is None:
-        return jsonify({"error": "Facility not found"}), 404
-
-    return jsonify(dict(facility))
 @app.route("/api/locations")
 def get_locations():
     connection = get_connection()
 
     locations = connection.execute(
-        "SELECT id, name FROM facilities ORDER BY name"
+        "SELECT id, name, latitude, longitude FROM facilities ORDER BY name"
     ).fetchall()
 
     connection.close()
@@ -93,6 +81,7 @@ def get_locations():
     return jsonify({
         "locations": [dict(location) for location in locations]
     })
+
 
 @app.route("/api/route/<start>/<end>")
 def get_route(start, end):
